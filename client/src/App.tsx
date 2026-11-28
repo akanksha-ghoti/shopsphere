@@ -11,6 +11,7 @@ import StoreHeader from "./components/StoreHeader";
 import Wishlist from "./pages/Wishlist";
 import Addresses from "./pages/Addresses";
 import Checkout from "./pages/Checkout";
+import PaymentResult from "./pages/PaymentResult";
 
 import { ProtectedRoute, AdminRoute } from "./routes/ProtectedRoute";
 
@@ -63,6 +64,9 @@ function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<Home />} />
         <Route path="/checkout" element={<Checkout />} />
+        <Route path="/payment/success" element={<PaymentResult />} />
+        <Route path="/payment/failure" element={<PaymentResult />} />
+        <Route path="/payment/cancelled" element={<PaymentResult />} />
       </Route>
 
       <Route element={<AdminRoute />}>

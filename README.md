@@ -80,6 +80,31 @@ MONGODB_URI=your_mongodb_connection_string
 
 Replace the MongoDB placeholder with your own connection string in the local `server/.env` file.
 
+## Razorpay Test Mode Payments
+
+The checkout payment flow uses Razorpay Web Standard Checkout in **Test Mode**
+only. Configure the backend with `RAZORPAY_KEY_ID` (`rzp_test_...`),
+`RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` from the Razorpay
+Dashboard's Test Mode. Never place the key secret or webhook secret in frontend
+configuration or commit real credentials.
+
+To test locally:
+
+1. Start the backend and frontend and sign in.
+2. Add an item to the cart, save a delivery address, and continue through
+   `/checkout` to **Pay securely in Test Mode**.
+3. Use Razorpay's official [Web Standard Checkout test integration
+   instructions](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps.md#2-test-integration).
+   The documented domestic Visa test card is `4100 2800 0000 1007`; use a
+   random CVV and any future expiry date. Test Mode opens a simulated bank page
+   with Success and Failure options; no real money is deducted.
+4. Confirm successful payments reach the verified success page. Close the
+   checkout modal to test cancellation, or use the simulated Failure option to
+   test the failure page.
+
+Use only Razorpay Test Mode API keys and test payment details. This flow does
+not process real payments.
+
 ### Development and Production
 
 ***Development:** Set `NODE_ENV=development` for local development.

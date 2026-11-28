@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   createCheckoutSession,
   getCheckoutSummary,
@@ -7,11 +7,13 @@ import {
   type CheckoutSummary,
 } from "../api/checkout";
 import type { Address } from "../api/addresses";
+import type { CreatedPayment } from "../api/payment";
 import AddressSelector from "../components/AddressSelector";
 import OrderSummary from "../components/OrderSummary";
 import StoreHeader from "../components/StoreHeader";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { usePayment } from "../hooks/usePayment";
 import {
   getCheckoutErrorMessage,
   hasSummaryChanged,
@@ -21,20 +23,50 @@ import {
 type CheckoutStep = "address" | "review" | "payment";
 
 export default function Checkout() {
+  const location = useLocation();
+  const returnState = location.state as
+    | {
+        checkoutSession?: CheckoutSession;
+        selectedAddress?: Address;
+        payment?: CreatedPayment;
+      }
+    | null;
   const { user, loading: authLoading } = useAuth();
   const { cart, loading: cartLoading, error: cartError } = useCart();
-  const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
-  const [step, setStep] = useState<CheckoutStep>("address");
-  const [summary, setSummary] = useState<CheckoutSummary | null>(null);
-  const [session, setSession] = useState<CheckoutSession | null>(null);
+  const [selectedAddress, setSelectedAddress] = useState<Address | null>(
+    returnState?.selectedAddress || null,
+  );
+  const [step, setStep] = useState<CheckoutStep>(
+    returnState?.checkoutSession && returnState.payment ? "payment" : "address",
+  );
+  const [summary, setSummary] = useState<CheckoutSummary | null>(() =>
+    returnState?.checkoutSession
+      ? summaryFromSession(returnState.checkoutSession)
+      : null,
+  );
+  const [session, setSession] = useState<CheckoutSession | null>(
+    returnState?.checkoutSession || null,
+  );
+  const [createdPayment, setCreatedPayment] = useState<CreatedPayment | null>(
+    returnState?.payment || null,
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [priceChanged, setPriceChanged] = useState(false);
+  const {
+    startPayment,
+    loading: paymentLoading,
+    error: paymentError,
+  } = usePayment({
+    checkoutSession: session,
+    selectedAddress,
+  });
 
   const handleAddressChange = useCallback((address: Address | null) => {
     setSelectedAddress(address);
     setSummary(null);
     setSession(null);
+    setCreatedPayment(null);
     setPriceChanged(false);
     setError("");
   }, []);
@@ -48,6 +80,7 @@ export default function Checkout() {
       const currentSummary = await getCheckoutSummary(selectedAddress._id);
       setSummary(currentSummary);
       setSession(null);
+      setCreatedPayment(null);
       setPriceChanged(false);
       setStep("review");
     } catch (requestError) {
@@ -60,7 +93,7 @@ export default function Checkout() {
   async function continueToPayment() {
     if (!selectedAddress || !summary || loading) return;
     if (session) {
-      setStep("payment");
+      void startTestPayment(session, createdPayment);
       return;
     }
 
@@ -73,6 +106,7 @@ export default function Checkout() {
       setSession(currentSession);
       setSummary(freshSummary);
       setPriceChanged(changed);
+      setCreatedPayment(null);
       if (!changed) setStep("payment");
     } catch (requestError) {
       setError(getCheckoutErrorMessage(requestError));
@@ -82,14 +116,32 @@ export default function Checkout() {
   }
 
   function goBackToAddress() {
-    if (session) return;
+    if (createdPayment) return;
     setError("");
     setSummary(null);
     setStep("address");
   }
 
+  function startTestPayment(
+    checkoutSession: CheckoutSession,
+    existingPayment: CreatedPayment | null = null,
+  ) {
+    void startPayment(
+      checkoutSession.sessionId,
+      {
+        name: user?.displayName || undefined,
+        email: user?.email || undefined,
+      },
+      existingPayment || undefined,
+      {
+        checkoutSession,
+        selectedAddress,
+      },
+    );
+  }
+
   const isCartEmpty = Boolean(cart && cart.items.length === 0);
-  const isBusy = authLoading || cartLoading || loading;
+  const isBusy = authLoading || cartLoading || loading || paymentLoading;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
@@ -242,7 +294,7 @@ export default function Checkout() {
                         {selectedAddress?.phone}
                       </p>
                     </div>
-                    {!session && (
+                    {!createdPayment && (
                       <button
                         type="button"
                         onClick={goBackToAddress}
@@ -285,12 +337,15 @@ export default function Checkout() {
               {step === "payment" && session && (
                 <div>
                   <h2 className="text-xl font-extrabold text-slate-950">
-                    Checkout session ready
+                    Test Mode payment
                   </h2>
                   <p className="mt-3 text-slate-600">
-                    Your order and current prices have been secured for this
-                    checkout session.
+                    Your order is ready. Razorpay will open its sandbox
+                    checkout; no real payment will be collected.
                   </p>
+                  <span className="mt-4 inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                    Razorpay Test Mode
+                  </span>
                   <dl className="mt-5 rounded-xl bg-slate-50 p-4 text-sm">
                     <div className="flex flex-wrap justify-between gap-2">
                       <dt className="text-slate-600">Session</dt>
@@ -305,9 +360,32 @@ export default function Checkout() {
                       </dd>
                     </div>
                   </dl>
-                  <p className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                    Payment processing is not configured yet. Your checkout
-                    session is ready, but no payment has been taken.
+                  {paymentError && (
+                    <p className="mt-5 rounded-lg bg-rose-50 p-3 text-sm text-rose-800" role="alert">
+                      {paymentError}
+                    </p>
+                  )}
+                  {priceChanged && !createdPayment && (
+                    <p className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+                      Updated totals are shown. Select Continue to payment
+                      again to confirm this order.
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={paymentLoading || loading || !session}
+                    onClick={() => startTestPayment(session, createdPayment)}
+                    className="mt-6 w-full rounded-lg bg-indigo-600 px-5 py-3 font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {paymentLoading
+                      ? "Opening secure test checkout…"
+                      : createdPayment
+                        ? "Reopen test checkout"
+                        : "Pay securely in Test Mode"}
+                  </button>
+                  <p className="mt-3 text-xs text-slate-500">
+                    The payment provider secret stays on the server. Test
+                    checkout uses a public test key and a server-created order.
                   </p>
                 </div>
               )}
