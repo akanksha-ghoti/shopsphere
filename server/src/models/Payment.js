@@ -23,6 +23,11 @@ const paymentSchema = new mongoose.Schema(
       trim: true,
       default: undefined,
     },
+    providerPaymentReference: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
     amount: {
       type: Number,
       required: true,
@@ -49,6 +54,11 @@ const paymentSchema = new mongoose.Schema(
       type: String,
       enum: ['PROVIDER_ERROR', 'INVALID_PROVIDER_RESPONSE'],
       default: undefined,
+      select: false,
+    },
+    processedWebhookEvents: {
+      type: [String],
+      default: [],
       select: false,
     },
   },

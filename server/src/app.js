@@ -20,6 +20,7 @@ const { notFound, errorHandler } = require('./middleware/error');
 const app = express();
 
 app.use(corsMiddleware);
+app.use('/api/payments/webhook', express.raw({ type: 'application/json', limit: '100kb' }));
 app.use(express.json());
 app.use(logger);
 
