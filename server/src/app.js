@@ -10,6 +10,7 @@ const cartRoutes = require('./routes/cart.routes');
 const wishlistRoutes = require('./routes/wishlist.routes');
 const addressRoutes = require('./routes/address.routes');
 const checkoutRoutes = require('./routes/checkout.routes');
+const paymentRoutes = require('./routes/payment.routes');
 
 const logger = require('./middleware/logger');
 const corsMiddleware = require('./config/cors');
@@ -33,6 +34,7 @@ app.use('/api/cart', cartRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/addresses', addressRoutes);
 app.use('/api/checkout', checkoutRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // Error handling
 app.use(notFound);

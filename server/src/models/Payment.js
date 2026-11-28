@@ -2,38 +2,63 @@ const mongoose = require('mongoose');
 
 const paymentSchema = new mongoose.Schema(
   {
-    order: {
+    user: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Order',
+      ref: 'User',
+      required: true,
+    },
+    checkoutSession: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CheckoutSession',
       required: true,
       unique: true,
     },
-    method: {
+    provider: {
       type: String,
-      enum: ['razorpay', 'cod', 'other'],
+      enum: ['razorpay'],
       required: true,
     },
-    transactionId: {
+    providerReference: {
       type: String,
-      sparse: true,
-      unique: true,
+      trim: true,
+      default: undefined,
     },
     amount: {
       type: Number,
       required: true,
-      min: 0,
+      min: 0.01,
+      validate: {
+        validator: (amount) =>
+          Number.isFinite(amount) && Math.abs(amount * 100 - Math.round(amount * 100)) < 1e-7,
+        message: 'Payment amount must have at most two decimal places',
+      },
+    },
+    currency: {
+      type: String,
+      enum: ['INR'],
+      required: true,
+      default: 'INR',
     },
     status: {
       type: String,
-      enum: ['pending', 'success', 'failed', 'refunded'],
-      default: 'pending',
+      enum: ['creating', 'pending', 'success', 'failed', 'refunded'],
+      required: true,
+      default: 'creating',
     },
-    paidAt: {
-      type: Date,
-      default: null,
+    failureCode: {
+      type: String,
+      enum: ['PROVIDER_ERROR', 'INVALID_PROVIDER_RESPONSE'],
+      default: undefined,
+      select: false,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
+
+paymentSchema.index(
+  { providerReference: 1 },
+  { unique: true, partialFilterExpression: { providerReference: { $type: 'string' } } },
+);
+paymentSchema.index({ user: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Payment', paymentSchema);
