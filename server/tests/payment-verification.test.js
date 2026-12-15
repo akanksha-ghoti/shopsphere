@@ -34,6 +34,7 @@ describe('Payment verification and webhook APIs', () => {
     User.findOne.mockResolvedValue({ _id: userId });
     paymentService.verifyPayment.mockResolvedValue({
       paymentId: 'abcdef0123456789abcdef02',
+      orderId: 'abcdef0123456789abcdef03',
       status: 'success',
     });
     paymentService.handleWebhook.mockResolvedValue({
@@ -61,6 +62,14 @@ describe('Payment verification and webhook APIs', () => {
 
     expect(unauthorized.status).toBe(401);
     expect(verified.status).toBe(200);
+    expect(verified.body).toMatchObject({
+      success: true,
+      data: {
+        paymentId: 'abcdef0123456789abcdef02',
+        orderId: 'abcdef0123456789abcdef03',
+        status: 'success',
+      },
+    });
     expect(paymentService.verifyPayment).toHaveBeenCalledWith(
       userId,
       orderId,

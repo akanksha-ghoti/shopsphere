@@ -34,9 +34,9 @@ export async function createPayment(
 
 export async function verifyPayment(
   result: RazorpayPaymentResult,
-): Promise<{ paymentId: string; status: "success" }> {
+): Promise<{ paymentId: string; orderId: string; status: "success" }> {
   const response = await api.post<
-    ApiResponse<{ paymentId: string; status: "success" }>
+    ApiResponse<{ paymentId: string; orderId: string; status: "success" }>
   >("/payments/verify", result);
   return response.data.data;
 }

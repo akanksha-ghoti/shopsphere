@@ -10,6 +10,7 @@ const clientRoot = path.resolve(
 );
 let vite;
 let createPaymentFlow;
+let getPaymentOutcomePath;
 
 before(async () => {
   vite = await createServer({
@@ -19,7 +20,7 @@ before(async () => {
     server: { middlewareMode: true },
     appType: "custom",
   });
-  ({ createPaymentFlow } = await vite.ssrLoadModule(
+  ({ createPaymentFlow, getPaymentOutcomePath } = await vite.ssrLoadModule(
     "/src/hooks/paymentFlow.ts",
   ));
 });
@@ -59,7 +60,7 @@ function createFlow(overrides = {}) {
     },
     verifyPayment: async (result) => {
       calls.verified.push(result);
-      return { paymentId: "payment-1" };
+      return { paymentId: "payment-1", orderId: "order-record-1" };
     },
     openCheckout: (_payment, _customer, handlers) => {
       calls.checkout.push(handlers);
@@ -82,7 +83,12 @@ test("creates a server payment and verifies the provider success before success 
     checkoutSession: { sessionId: "session-1" },
     selectedAddress: { _id: "address-1" },
   };
-  const pending = flow.start("session-1", { email: "customer@example.test" }, undefined, context);
+  const pending = flow.start(
+    "session-1",
+    { email: "customer@example.test" },
+    undefined,
+    context,
+  );
 
   await waitForCheckout();
   assert.equal(calls.created.length, 1);
@@ -90,7 +96,12 @@ test("creates a server payment and verifies the provider success before success 
   calls.checkout[0].onSuccess(paymentResult);
   const outcome = await pending;
 
-  assert.deepEqual(outcome, { status: "success", paymentId: "payment-1" });
+  assert.deepEqual(outcome, {
+    status: "success",
+    paymentId: "payment-1",
+    orderId: "order-record-1",
+  });
+  assert.equal(getPaymentOutcomePath(outcome), "/orders/order-record-1");
   assert.deepEqual(calls.verified, [paymentResult]);
   assert.equal(calls.outcomes[0][0].status, "success");
   assert.equal(calls.outcomes[0][1], payment);

@@ -80,10 +80,16 @@ export default function PaymentResult() {
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
             {isSuccess ? (
               <Link
-                to="/products"
+                to={
+                  result?.orderId
+                    ? `/orders/${encodeURIComponent(result.orderId)}`
+                    : "/products"
+                }
                 className="rounded-lg bg-indigo-600 px-5 py-3 font-semibold text-white hover:bg-indigo-700"
               >
-                Continue shopping
+                {result?.orderId
+                  ? "View order confirmation"
+                  : "Continue shopping"}
               </Link>
             ) : (
               <Link

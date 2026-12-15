@@ -173,8 +173,12 @@ async function verifyPayment(userId, orderId, providerPaymentId, signature) {
         'This payment order was verified with a different payment reference',
       );
     }
-    await orderService.createOrderForPayment(payment._id);
-    return { paymentId: String(payment._id), status: payment.status };
+    const order = await orderService.createOrderForPayment(payment._id);
+    return {
+      paymentId: String(payment._id),
+      orderId: String(order._id),
+      status: payment.status,
+    };
   }
   if (payment.status !== 'pending') {
     throw createPaymentError(409, 'PAYMENT_NOT_PENDING', 'Payment is not pending verification');
@@ -203,14 +207,22 @@ async function verifyPayment(userId, orderId, providerPaymentId, signature) {
       currentPayment?.status === 'success' &&
       currentPayment.providerPaymentReference === providerPaymentId
     ) {
-      await orderService.createOrderForPayment(currentPayment._id);
-      return { paymentId: String(currentPayment._id), status: currentPayment.status };
+      const order = await orderService.createOrderForPayment(currentPayment._id);
+      return {
+        paymentId: String(currentPayment._id),
+        orderId: String(order._id),
+        status: currentPayment.status,
+      };
     }
     throw createPaymentError(409, 'PAYMENT_NOT_PENDING', 'Payment is not pending verification');
   }
 
-  await orderService.createOrderForPayment(updatedPayment._id);
-  return { paymentId: String(updatedPayment._id), status: updatedPayment.status };
+  const order = await orderService.createOrderForPayment(updatedPayment._id);
+  return {
+    paymentId: String(updatedPayment._id),
+    orderId: String(order._id),
+    status: updatedPayment.status,
+  };
 }
 
 async function handleWebhook(rawBody, signature, eventId) {

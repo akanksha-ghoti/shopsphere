@@ -11,10 +11,10 @@ import {
   type PaymentCustomer,
   type PaymentOutcome,
   type PaymentReturnContext,
+  getPaymentOutcomePath,
 } from "./paymentFlow";
 
-const RAZORPAY_CHECKOUT_SCRIPT =
-  "https://checkout.razorpay.com/v1/checkout.js";
+const RAZORPAY_CHECKOUT_SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
 
 interface RazorpayCheckoutOptions {
   key: string;
@@ -54,8 +54,7 @@ function loadRazorpayCheckout() {
     const existingScript = document.querySelector<HTMLScriptElement>(
       `script[src="${RAZORPAY_CHECKOUT_SCRIPT}"]`,
     );
-    const script =
-      existingScript || document.createElement("script");
+    const script = existingScript || document.createElement("script");
     script.src = RAZORPAY_CHECKOUT_SCRIPT;
     script.async = true;
 
@@ -75,7 +74,9 @@ function loadRazorpayCheckout() {
       "error",
       () => {
         checkoutScriptPromise = null;
-        reject(new Error("Could not load Razorpay Checkout. Please try again."));
+        reject(
+          new Error("Could not load Razorpay Checkout. Please try again."),
+        );
       },
       { once: true },
     );
@@ -161,12 +162,7 @@ export function usePayment(returnContext: PaymentReturnContext) {
           payment: CreatedPayment,
           context: PaymentReturnContext | undefined,
         ) => {
-          const path =
-            outcome.status === "success"
-              ? "/payment/success"
-              : outcome.status === "failed"
-                ? "/payment/failure"
-                : "/payment/cancelled";
+          const path = getPaymentOutcomePath(outcome);
           navigate(path, {
             state: {
               ...outcome,

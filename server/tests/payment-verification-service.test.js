@@ -4,7 +4,9 @@ jest.mock('../src/models/Payment', () => ({
 }));
 
 jest.mock('../src/services/order.service', () => ({
-  createOrderForPayment: jest.fn().mockResolvedValue({}),
+  createOrderForPayment: jest.fn().mockResolvedValue({
+    _id: 'abcdef0123456789abcdef03',
+  }),
 }));
 
 const crypto = require('crypto');
@@ -90,7 +92,11 @@ describe('Payment verification and webhook service', () => {
         providerPaymentId,
         signature(`${orderId}|${providerPaymentId}`, testKeySecret),
       ),
-    ).resolves.toEqual({ paymentId: payment._id, status: 'success' });
+    ).resolves.toEqual({
+      paymentId: payment._id,
+      orderId: 'abcdef0123456789abcdef03',
+      status: 'success',
+    });
 
     expect(Payment.findOne).toHaveBeenCalledWith({
       user: userId,
@@ -143,7 +149,11 @@ describe('Payment verification and webhook service', () => {
         providerPaymentId,
         signature(`${orderId}|${providerPaymentId}`, testKeySecret),
       ),
-    ).resolves.toEqual({ paymentId: 'abcdef0123456789abcdef02', status: 'success' });
+    ).resolves.toEqual({
+      paymentId: 'abcdef0123456789abcdef02',
+      orderId: 'abcdef0123456789abcdef03',
+      status: 'success',
+    });
     expect(Payment.findOneAndUpdate).not.toHaveBeenCalled();
     expect(orderService.createOrderForPayment).toHaveBeenCalledWith('abcdef0123456789abcdef02');
   });

@@ -1,12 +1,9 @@
-import type {
-  CreatedPayment,
-  RazorpayPaymentResult,
-} from "../api/payment";
+import type { CreatedPayment, RazorpayPaymentResult } from "../api/payment";
 import type { Address } from "../api/addresses";
 import type { CheckoutSession } from "../api/checkout";
 
 export type PaymentOutcome =
-  | { status: "success"; paymentId?: string }
+  | { status: "success"; paymentId?: string; orderId?: string }
   | { status: "failed"; message: string }
   | { status: "cancelled" };
 
@@ -22,7 +19,9 @@ export interface PaymentReturnContext {
 
 interface PaymentFlowDependencies {
   createPayment: (checkoutSessionId: string) => Promise<CreatedPayment>;
-  verifyPayment: (result: RazorpayPaymentResult) => Promise<{ paymentId: string }>;
+  verifyPayment: (
+    result: RazorpayPaymentResult,
+  ) => Promise<{ paymentId: string; orderId: string }>;
   openCheckout: (
     payment: CreatedPayment,
     customer: PaymentCustomer,
@@ -42,7 +41,18 @@ interface PaymentFlowDependencies {
 }
 
 function providerFailureMessage(message?: string) {
-  return message?.trim() || "The payment could not be completed. Please try again.";
+  return (
+    message?.trim() || "The payment could not be completed. Please try again."
+  );
+}
+
+export function getPaymentOutcomePath(outcome: PaymentOutcome) {
+  if (outcome.status === "success" && outcome.orderId) {
+    return `/orders/${encodeURIComponent(outcome.orderId)}`;
+  }
+  if (outcome.status === "failed") return "/payment/failure";
+  if (outcome.status === "cancelled") return "/payment/cancelled";
+  return "/payment/success";
 }
 
 export function getPaymentErrorMessage(error: unknown) {
@@ -85,7 +95,8 @@ export function createPaymentFlow(dependencies: PaymentFlowDependencies) {
 
       try {
         const payment =
-          existingPayment || (await dependencies.createPayment(checkoutSessionId));
+          existingPayment ||
+          (await dependencies.createPayment(checkoutSessionId));
         const outcome = await new Promise<PaymentOutcome>((resolve) => {
           let settled = false;
           const finish = (result: PaymentOutcome) => {
@@ -99,7 +110,11 @@ export function createPaymentFlow(dependencies: PaymentFlowDependencies) {
               void dependencies
                 .verifyPayment(result)
                 .then((verified) =>
-                  finish({ status: "success", paymentId: verified.paymentId }),
+                  finish({
+                    status: "success",
+                    paymentId: verified.paymentId,
+                    orderId: verified.orderId,
+                  }),
                 )
                 .catch((error: unknown) =>
                   finish({
