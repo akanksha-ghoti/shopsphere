@@ -1,5 +1,6 @@
 const Payment = require('../models/Payment');
 const checkoutSessionService = require('./checkoutSession.service');
+const orderService = require('./order.service');
 const { verifyPaymentSignature, verifyWebhookSignature } = require('../utils/verifySignature');
 
 const RAZORPAY_ORDERS_URL = 'https://api.razorpay.com/v1/orders';
@@ -172,6 +173,7 @@ async function verifyPayment(userId, orderId, providerPaymentId, signature) {
         'This payment order was verified with a different payment reference',
       );
     }
+    await orderService.createOrderForPayment(payment._id);
     return { paymentId: String(payment._id), status: payment.status };
   }
   if (payment.status !== 'pending') {
@@ -201,11 +203,13 @@ async function verifyPayment(userId, orderId, providerPaymentId, signature) {
       currentPayment?.status === 'success' &&
       currentPayment.providerPaymentReference === providerPaymentId
     ) {
+      await orderService.createOrderForPayment(currentPayment._id);
       return { paymentId: String(currentPayment._id), status: currentPayment.status };
     }
     throw createPaymentError(409, 'PAYMENT_NOT_PENDING', 'Payment is not pending verification');
   }
 
+  await orderService.createOrderForPayment(updatedPayment._id);
   return { paymentId: String(updatedPayment._id), status: updatedPayment.status };
 }
 
@@ -260,10 +264,24 @@ async function handleWebhook(rawBody, signature, eventId) {
   }
 
   if (payment.processedWebhookEvents?.includes(eventId)) {
+    if (
+      transition.status === 'success' &&
+      payment.status === 'success' &&
+      payment.providerPaymentReference === entity.id
+    ) {
+      await orderService.createOrderForPayment(payment._id);
+    }
     return { processed: true, duplicate: true, status: payment.status };
   }
 
   if (payment.status !== 'pending') {
+    if (
+      transition.status === 'success' &&
+      payment.status === 'success' &&
+      payment.providerPaymentReference === entity.id
+    ) {
+      await orderService.createOrderForPayment(payment._id);
+    }
     return { processed: true, duplicate: false, status: payment.status };
   }
 
@@ -286,6 +304,9 @@ async function handleWebhook(rawBody, signature, eventId) {
   );
 
   if (updatedPayment) {
+    if (transition.status === 'success') {
+      await orderService.createOrderForPayment(payment._id);
+    }
     return { processed: true, duplicate: false, status: updatedPayment.status };
   }
 
@@ -297,6 +318,13 @@ async function handleWebhook(rawBody, signature, eventId) {
   );
   if (!latestPayment) {
     throw createPaymentError(404, 'PAYMENT_NOT_FOUND', 'Payment for webhook order was not found');
+  }
+  if (
+    transition.status === 'success' &&
+    latestPayment.status === 'success' &&
+    latestPayment.providerPaymentReference === entity.id
+  ) {
+    await orderService.createOrderForPayment(latestPayment._id);
   }
   return {
     processed: true,

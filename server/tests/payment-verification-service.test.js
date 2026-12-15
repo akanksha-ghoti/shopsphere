@@ -3,8 +3,13 @@ jest.mock('../src/models/Payment', () => ({
   findOneAndUpdate: jest.fn(),
 }));
 
+jest.mock('../src/services/order.service', () => ({
+  createOrderForPayment: jest.fn().mockResolvedValue({}),
+}));
+
 const crypto = require('crypto');
 const Payment = require('../src/models/Payment');
+const orderService = require('../src/services/order.service');
 const paymentService = require('../src/services/payment.service');
 
 const userId = '0123456789abcdef01234567';
@@ -99,6 +104,7 @@ describe('Payment verification and webhook service', () => {
       },
       { new: true, runValidators: true },
     );
+    expect(orderService.createOrderForPayment).toHaveBeenCalledWith(payment._id);
   });
 
   it('rejects invalid signatures and orders that do not belong to the user', async () => {
@@ -139,6 +145,7 @@ describe('Payment verification and webhook service', () => {
       ),
     ).resolves.toEqual({ paymentId: 'abcdef0123456789abcdef02', status: 'success' });
     expect(Payment.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(orderService.createOrderForPayment).toHaveBeenCalledWith('abcdef0123456789abcdef02');
   });
 
   it('marks captured events as success and failed events as failed', async () => {
@@ -155,6 +162,7 @@ describe('Payment verification and webhook service', () => {
     await expect(
       paymentService.handleWebhook(captured.rawBody, captured.signature, captured.eventId),
     ).resolves.toEqual({ processed: true, duplicate: false, status: 'success' });
+    expect(orderService.createOrderForPayment).toHaveBeenCalledWith('abcdef0123456789abcdef02');
 
     expect(Payment.findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -1,5 +1,22 @@
 const mongoose = require('mongoose');
 
+const deliveryAddressSchema = new mongoose.Schema(
+  {
+    addressId: {
+      type: mongoose.Schema.Types.ObjectId,
+      required: true,
+    },
+    name: { type: String, required: true, trim: true },
+    phone: { type: String, required: true, trim: true },
+    street: { type: String, required: true, trim: true },
+    addressLine2: { type: String, trim: true, default: null },
+    city: { type: String, required: true, trim: true },
+    state: { type: String, required: true, trim: true },
+    pincode: { type: String, required: true, trim: true },
+  },
+  { _id: false },
+);
+
 const orderItemSchema = new mongoose.Schema(
   {
     product: {
@@ -17,6 +34,11 @@ const orderItemSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    sku: {
+      type: String,
+      trim: true,
+      default: null,
+    },
     quantity: {
       type: Number,
       required: true,
@@ -27,15 +49,34 @@ const orderItemSchema = new mongoose.Schema(
       },
     },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const orderSchema = new mongoose.Schema(
   {
+    orderNumber: {
+      type: String,
+      required: true,
+      immutable: true,
+      trim: true,
+      match: /^SS-\d{8}-[A-F\d]{10}$/,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+    },
+    payment: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Payment',
+      required: true,
+      immutable: true,
+    },
+    checkoutSession: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CheckoutSession',
+      required: true,
+      immutable: true,
     },
     items: {
       type: [orderItemSchema],
@@ -44,6 +85,11 @@ const orderSchema = new mongoose.Schema(
         validator: (items) => items.length > 0,
         message: 'An order must contain at least one item',
       },
+    },
+    deliveryAddress: {
+      type: deliveryAddressSchema,
+      required: true,
+      immutable: true,
     },
     totalAmount: {
       type: Number,
@@ -61,7 +107,24 @@ const orderSchema = new mongoose.Schema(
       default: null,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
+);
+
+orderSchema.index(
+  { orderNumber: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { orderNumber: { $type: 'string' } },
+    name: 'order_number_unique',
+  },
+);
+orderSchema.index(
+  { payment: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { payment: { $type: 'objectId' } },
+    name: 'order_payment_unique',
+  },
 );
 
 module.exports = mongoose.model('Order', orderSchema);
