@@ -16,10 +16,21 @@ jest.mock('../src/models/CheckoutSession', () => ({
   findOne: jest.fn(),
 }));
 
+jest.mock('../src/models/Cart', () => ({
+  updateOne: jest.fn(),
+}));
+
+jest.mock('../src/services/inventory.service', () => ({
+  deductItems: jest.fn().mockResolvedValue(undefined),
+  restoreItems: jest.fn().mockResolvedValue(undefined),
+}));
+
 const mongoose = require('mongoose');
 const Order = require('../src/models/Order');
 const Payment = require('../src/models/Payment');
 const CheckoutSession = require('../src/models/CheckoutSession');
+const Cart = require('../src/models/Cart');
+const inventoryService = require('../src/services/inventory.service');
 const orderService = require('../src/services/order.service');
 
 const paymentId = '0123456789abcdef01234567';
@@ -45,7 +56,12 @@ function makeCheckout() {
       items: [
         {
           product: { id: productId, name: 'Everyday Jacket' },
-          variant: { sku: 'JACKET-M-NAVY' },
+          variant: {
+            id: '5123456789abcdef01234567',
+            size: 'M',
+            color: 'Navy',
+            sku: 'JACKET-M-NAVY',
+          },
           unitPrice: 1250,
           quantity: 2,
         },
@@ -83,6 +99,7 @@ describe('Order service', () => {
     Order.findOne.mockResolvedValue(null);
     Payment.findOne.mockResolvedValue(makePayment());
     CheckoutSession.findOne.mockResolvedValue(makeCheckout());
+    Cart.updateOne.mockResolvedValue({ modifiedCount: 1 });
   });
 
   afterEach(() => {
@@ -109,6 +126,12 @@ describe('Order service', () => {
           name: 'Everyday Jacket',
           price: 1250,
           sku: 'JACKET-M-NAVY',
+          variant: {
+            id: '5123456789abcdef01234567',
+            size: 'M',
+            color: 'Navy',
+            sku: 'JACKET-M-NAVY',
+          },
           quantity: 2,
         },
       ],
@@ -126,6 +149,21 @@ describe('Order service', () => {
       status: 'confirmed',
     });
     expect(createdOrder.save).toHaveBeenCalledWith({ session: databaseSession });
+    expect(inventoryService.deductItems).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          product: productId,
+          variant: expect.objectContaining({ id: '5123456789abcdef01234567' }),
+          quantity: 2,
+        }),
+      ]),
+      { session: databaseSession },
+    );
+    expect(Cart.updateOne).toHaveBeenCalledWith(
+      { user: userId },
+      { $set: { items: [] } },
+      { session: databaseSession },
+    );
     expect(result).toBe(createdOrder);
     expect(databaseSession.endSession).toHaveBeenCalled();
   });
@@ -153,6 +191,11 @@ describe('Order service', () => {
     expect(mongoose.startSession).not.toHaveBeenCalled();
     expect(Payment.findOne).not.toHaveBeenCalled();
     expect(Order).not.toHaveBeenCalled();
+    expect(Cart.updateOne).toHaveBeenCalledWith(
+      { user: existingOrder.user },
+      { $set: { items: [] } },
+      undefined,
+    );
   });
 
   it('recovers concurrent duplicate-payment inserts through the unique payment index', async () => {
@@ -189,6 +232,65 @@ describe('Order service', () => {
     expect(result.save).toHaveBeenCalledWith(undefined);
     expect(databaseSession.endSession).toHaveBeenCalled();
     expect(Order.findOne).toHaveBeenCalledTimes(2);
+  });
+
+  it('restores reserved stock if order persistence fails without transactions', async () => {
+    databaseSession.withTransaction.mockRejectedValueOnce(
+      Object.assign(new Error('Transaction numbers are only allowed on a replica set member'), {
+        code: 20,
+        codeName: 'IllegalOperation',
+      }),
+    );
+    Order.mockImplementationOnce(function FailedOrder(data) {
+      Object.assign(this, data);
+      this._id = 'fedcba9876543210fedcba98';
+      this.save = jest.fn().mockRejectedValue(new Error('Order write failed'));
+    });
+    Order.findOne.mockResolvedValue(null);
+
+    await expect(orderService.createOrderForPayment(paymentId)).rejects.toThrow(
+      'Order write failed',
+    );
+    expect(inventoryService.deductItems).toHaveBeenCalledWith(expect.any(Array), {
+      session: undefined,
+    });
+    expect(inventoryService.restoreItems).toHaveBeenCalledWith(expect.any(Array));
+    expect(Cart.updateOne).not.toHaveBeenCalled();
+  });
+
+  it('keeps a completed order and stock reservation if cart clearing fails, then retries clearing idempotently', async () => {
+    databaseSession.withTransaction.mockRejectedValueOnce(
+      Object.assign(new Error('Transaction numbers are only allowed on a replica set member'), {
+        code: 20,
+        codeName: 'IllegalOperation',
+      }),
+    );
+    const savedOrder = {
+      _id: 'fedcba9876543210fedcba98',
+      payment: paymentId,
+      user: userId,
+    };
+    Order.mockImplementationOnce(function SavedOrder(data) {
+      Object.assign(this, data);
+      this._id = savedOrder._id;
+      this.save = jest.fn().mockResolvedValue(this);
+    });
+    Order.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(savedOrder);
+    Cart.updateOne
+      .mockRejectedValueOnce(new Error('Cart write unavailable'))
+      .mockResolvedValueOnce({ modifiedCount: 1 });
+
+    await expect(orderService.createOrderForPayment(paymentId)).rejects.toThrow(
+      'Cart write unavailable',
+    );
+    await expect(orderService.createOrderForPayment(paymentId)).resolves.toBe(savedOrder);
+
+    expect(inventoryService.deductItems).toHaveBeenCalledTimes(1);
+    expect(inventoryService.restoreItems).not.toHaveBeenCalled();
+    expect(Cart.updateOne).toHaveBeenCalledTimes(2);
   });
 
   it('rejects a checkout/payment amount mismatch and invalid payment IDs', async () => {

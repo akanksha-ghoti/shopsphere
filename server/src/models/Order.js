@@ -17,6 +17,19 @@ const deliveryAddressSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const orderVariantSchema = new mongoose.Schema(
+  {
+    id: {
+      type: mongoose.Schema.Types.ObjectId,
+      required: true,
+    },
+    size: { type: String, trim: true, default: null },
+    color: { type: String, trim: true, default: null },
+    sku: { type: String, trim: true, default: null },
+  },
+  { _id: false },
+);
+
 const orderItemSchema = new mongoose.Schema(
   {
     product: {
@@ -37,6 +50,10 @@ const orderItemSchema = new mongoose.Schema(
     sku: {
       type: String,
       trim: true,
+      default: null,
+    },
+    variant: {
+      type: orderVariantSchema,
       default: null,
     },
     quantity: {

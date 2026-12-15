@@ -31,6 +31,7 @@ describe('Order model', () => {
     expect(orderSchema.path('deliveryAddress').options.immutable).toBe(true);
     expect(orderSchema.path('items').options.required).toBe(true);
     expect(orderSchema.path('items').schema.path('sku')).toBeDefined();
+    expect(orderSchema.path('items').schema.path('variant')).toBeDefined();
     expect(orderSchema.path('payment').options.required).toBe(true);
     expect(orderSchema.path('payment').options.immutable).toBe(true);
   });

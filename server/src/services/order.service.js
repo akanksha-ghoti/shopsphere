@@ -1,8 +1,10 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const CheckoutSession = require('../models/CheckoutSession');
+const Cart = require('../models/Cart');
 const Order = require('../models/Order');
 const Payment = require('../models/Payment');
+const inventoryService = require('./inventory.service');
 
 const ORDER_NUMBER_ATTEMPTS = 5;
 
@@ -91,6 +93,14 @@ function readSnapshot(session) {
       name,
       price,
       sku: item.variant?.sku || null,
+      variant: item.variant
+        ? {
+            id: normalizeObjectId(item.variant.id, 'Variant ID'),
+            size: item.variant.size || null,
+            color: item.variant.color || null,
+            sku: item.variant.sku || null,
+          }
+        : null,
       quantity,
     };
   });
@@ -134,9 +144,18 @@ async function findExistingOrder(paymentId, options = {}) {
   return query;
 }
 
+async function clearUserCart(userId, options = {}) {
+  await Cart.updateOne(
+    { user: userId },
+    { $set: { items: [] } },
+    options.session ? { session: options.session } : undefined,
+  );
+}
+
 async function createOrderDocument(paymentId, options = {}) {
   const existingOrder = await findExistingOrder(paymentId, options);
   if (existingOrder) {
+    await clearUserCart(existingOrder.user, options);
     return existingOrder;
   }
 
@@ -200,7 +219,30 @@ async function createOrderDocument(paymentId, options = {}) {
     deliveryAddress: snapshot.deliveryAddress,
     status: 'confirmed',
   });
-  await order.save(options.session ? { session: options.session } : undefined);
+  await inventoryService.deductItems(snapshot.items, { session: options.session });
+  try {
+    await order.save(options.session ? { session: options.session } : undefined);
+  } catch (error) {
+    if (!options.session) {
+      const persistedOrder = await findExistingOrder(payment._id);
+      if (persistedOrder && String(persistedOrder._id) === String(order._id)) {
+        await clearUserCart(payment.user);
+        return persistedOrder;
+      }
+      try {
+        await inventoryService.restoreItems(snapshot.items);
+      } catch (rollbackError) {
+        rollbackError.cause = error;
+        throw rollbackError;
+      }
+      if (persistedOrder) {
+        await clearUserCart(persistedOrder.user);
+        return persistedOrder;
+      }
+    }
+    throw error;
+  }
+  await clearUserCart(payment.user, options);
   return order;
 }
 
@@ -215,6 +257,7 @@ async function createOrderWithoutTransaction(paymentId) {
 
       const existingOrder = await findExistingOrder(paymentId);
       if (existingOrder) {
+        await clearUserCart(existingOrder.user);
         return existingOrder;
       }
       if (!isOrderNumberConflict(error) || attempt === ORDER_NUMBER_ATTEMPTS - 1) {
@@ -230,6 +273,7 @@ async function createOrderForPayment(paymentId) {
   const normalizedPaymentId = normalizeObjectId(paymentId, 'Payment ID');
   const existingOrder = await findExistingOrder(normalizedPaymentId);
   if (existingOrder) {
+    await clearUserCart(existingOrder.user);
     return existingOrder;
   }
 
@@ -254,6 +298,7 @@ async function createOrderForPayment(paymentId) {
 
         const duplicateOrder = await findExistingOrder(normalizedPaymentId);
         if (duplicateOrder) {
+          await clearUserCart(duplicateOrder.user);
           return duplicateOrder;
         }
         if (!isOrderNumberConflict(error) || attempt === ORDER_NUMBER_ATTEMPTS - 1) {
