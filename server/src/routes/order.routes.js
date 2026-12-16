@@ -3,7 +3,19 @@ const { z } = require('zod');
 
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
-const { getOrder } = require('../controllers/order.controller');
+const { getOrder, getOrderHistory } = require('../controllers/order.controller');
+
+const orderStatuses = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'];
+
+const orderHistoryQuerySchema = z.object({
+  query: z
+    .object({
+      page: z.coerce.number().int().min(1).default(1),
+      limit: z.coerce.number().int().min(1).max(100).default(10),
+      status: z.enum(orderStatuses).optional(),
+    })
+    .strict(),
+});
 
 const orderParamsSchema = z.object({
   params: z.object({
@@ -13,6 +25,7 @@ const orderParamsSchema = z.object({
 
 const router = express.Router();
 
+router.get('/', auth, validate(orderHistoryQuerySchema), getOrderHistory);
 router.get('/:id', auth, validate(orderParamsSchema), getOrder);
 
 module.exports = router;

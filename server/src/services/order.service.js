@@ -313,8 +313,38 @@ async function createOrderForPayment(paymentId) {
   return createOrderWithoutTransaction(normalizedPaymentId);
 }
 
+async function getOrderHistory(userId, { page, limit, status }) {
+  const ownerId = normalizeObjectId(userId, 'User ID');
+  const filter = { user: ownerId };
+  if (status) {
+    filter.status = status;
+  }
+
+  const skip = (page - 1) * limit;
+  const [orders, total] = await Promise.all([
+    Order.find(filter)
+      .select('orderNumber items deliveryAddress totalAmount status createdAt')
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Order.countDocuments(filter),
+  ]);
+
+  return {
+    orders,
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+}
+
 module.exports = {
   createOrderForPayment,
   generateOrderNumber,
+  getOrderHistory,
   isUnsupportedTransactionError,
 };

@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const User = require('../models/User');
+const orderService = require('../services/order.service');
 const { successResponse } = require('../utils/apiResponse');
 
 function createOrderError(statusCode, message) {
@@ -52,4 +53,15 @@ async function getOrder(req, res, next) {
   }
 }
 
-module.exports = { getOrder };
+async function getOrderHistory(req, res, next) {
+  try {
+    const userId = await getAuthenticatedUserId(req);
+    const { page, limit, status } = req.validatedData.query;
+    const result = await orderService.getOrderHistory(userId, { page, limit, status });
+    return successResponse(res, result, 'Order history retrieved successfully');
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = { getOrder, getOrderHistory };
