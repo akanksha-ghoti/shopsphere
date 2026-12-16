@@ -13,6 +13,7 @@ import Addresses from "./pages/Addresses";
 import Checkout from "./pages/Checkout";
 import PaymentResult from "./pages/PaymentResult";
 import OrderConfirmation from "./pages/OrderConfirmation";
+import MyOrders from "./pages/MyOrders";
 
 import { ProtectedRoute, AdminRoute } from "./routes/ProtectedRoute";
 
@@ -68,6 +69,7 @@ function AppRoutes() {
         <Route path="/payment/success" element={<PaymentResult />} />
         <Route path="/payment/failure" element={<PaymentResult />} />
         <Route path="/payment/cancelled" element={<PaymentResult />} />
+        <Route path="/orders" element={<MyOrders />} />
         <Route path="/orders/:id" element={<OrderConfirmation />} />
       </Route>
 

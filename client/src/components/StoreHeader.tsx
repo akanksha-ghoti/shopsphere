@@ -73,9 +73,19 @@ export default function StoreHeader() {
             )}
           </Link>
           {user ? (
-            <span className="hidden max-w-40 truncate text-sm text-slate-500 sm:block">
-              {user.displayName || user.email}
-            </span>
+            <>
+              <Link
+                to="/orders"
+                aria-label="My orders"
+                className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-indigo-50 hover:text-indigo-700"
+              >
+                <span className="hidden sm:inline">My Orders</span>
+                <span className="sm:hidden">Orders</span>
+              </Link>
+              <span className="hidden max-w-40 truncate text-sm text-slate-500 sm:block">
+                {user.displayName || user.email}
+              </span>
+            </>
           ) : (
             <Link
               to="/login"
