@@ -10,10 +10,16 @@ jest.mock('../src/models/Order', () => ({
   findById: jest.fn(),
 }));
 
+jest.mock('../src/services/order.service', () => ({
+  cancelOrder: jest.fn(),
+  getOrderHistory: jest.fn(),
+}));
+
 const request = require('supertest');
 const app = require('../src/app');
 const User = require('../src/models/User');
 const Order = require('../src/models/Order');
+const orderService = require('../src/services/order.service');
 const { verifyIdToken } = require('../src/config/firebaseAdmin');
 
 const ownerId = '0123456789abcdef01234567';
@@ -121,5 +127,37 @@ describe('Order detail API', () => {
     expect(unauthorized.status).toBe(401);
     expect(invalid.status).toBe(400);
     expect(Order.findById).not.toHaveBeenCalled();
+  });
+
+  it('cancels an order using the authenticated profile and returns safe order details', async () => {
+    orderService.cancelOrder.mockResolvedValue({
+      _id: orderId,
+      orderNumber: 'SS-20261215-A1B2C3D4E5',
+      status: 'cancelled',
+    });
+
+    const response = await request(app)
+      .post(`/api/orders/${orderId}/cancel`)
+      .set('Authorization', authorization)
+      .send({ userId: anotherUserId });
+
+    expect(response.status).toBe(200);
+    expect(orderService.cancelOrder).toHaveBeenCalledWith(ownerId, orderId);
+    expect(response.body).toMatchObject({
+      success: true,
+      data: {
+        orderId,
+        orderNumber: 'SS-20261215-A1B2C3D4E5',
+        status: 'cancelled',
+      },
+    });
+    expect(response.body.data).not.toHaveProperty('payment');
+  });
+
+  it('requires authentication before accepting cancellation requests', async () => {
+    const response = await request(app).post(`/api/orders/${orderId}/cancel`);
+
+    expect(response.status).toBe(401);
+    expect(orderService.cancelOrder).not.toHaveBeenCalled();
   });
 });

@@ -75,23 +75,36 @@ async function updateStock(item, amount, options = {}) {
   return product;
 }
 
-async function restoreItems(items) {
-  const failures = [];
-  for (const item of [...items].reverse()) {
+async function restoreItems(items, options = {}) {
+  const restored = [];
+  for (const item of items) {
     try {
-      await updateStock(item, item.quantity);
+      await updateStock(item, item.quantity, options);
+      restored.push(item);
     } catch (error) {
-      failures.push(error);
+      if (options.session || restored.length === 0) {
+        throw error;
+      }
+
+      const failures = [];
+      for (const restoredItem of [...restored].reverse()) {
+        try {
+          await updateStock(restoredItem, -restoredItem.quantity);
+        } catch (rollbackError) {
+          failures.push(rollbackError);
+        }
+      }
+      if (failures.length > 0) {
+        const rollbackError = createInventoryError(
+          500,
+          'INVENTORY_ROLLBACK_FAILED',
+          'Inventory restoration failed and compensation was incomplete',
+        );
+        rollbackError.cause = failures[0];
+        throw rollbackError;
+      }
+      throw error;
     }
-  }
-  if (failures.length > 0) {
-    const error = createInventoryError(
-      500,
-      'INVENTORY_ROLLBACK_FAILED',
-      'Inventory reservation failed and some stock could not be restored',
-    );
-    error.cause = failures[0];
-    throw error;
   }
 }
 

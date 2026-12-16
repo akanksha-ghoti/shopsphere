@@ -64,4 +64,27 @@ async function getOrderHistory(req, res, next) {
   }
 }
 
-module.exports = { getOrder, getOrderHistory };
+async function cancelOrder(req, res, next) {
+  try {
+    const userId = await getAuthenticatedUserId(req);
+    const { id } = req.validatedData.params;
+    if (!mongoose.isValidObjectId(id)) {
+      throw createOrderError(400, 'Invalid order ID');
+    }
+
+    const order = await orderService.cancelOrder(userId, id);
+    return successResponse(
+      res,
+      {
+        orderId: String(order._id),
+        orderNumber: order.orderNumber,
+        status: order.status,
+      },
+      'Order cancelled successfully',
+    );
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = { cancelOrder, getOrder, getOrderHistory };

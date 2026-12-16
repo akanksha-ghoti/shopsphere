@@ -115,8 +115,13 @@ const orderSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'],
+      enum: ['pending', 'placed', 'confirmed', 'shipped', 'delivered', 'cancelling', 'cancelled'],
       default: 'pending',
+    },
+    cancellationPreviousStatus: {
+      type: String,
+      enum: ['placed', 'confirmed'],
+      select: false,
     },
     coupon: {
       type: mongoose.Schema.Types.ObjectId,

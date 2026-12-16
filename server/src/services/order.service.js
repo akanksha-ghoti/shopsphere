@@ -5,6 +5,7 @@ const Cart = require('../models/Cart');
 const Order = require('../models/Order');
 const Payment = require('../models/Payment');
 const inventoryService = require('./inventory.service');
+const { ORDER_STATUS, assertValidOrderTransition } = require('../utils/orderStatus');
 
 const ORDER_NUMBER_ATTEMPTS = 5;
 
@@ -342,7 +343,177 @@ async function getOrderHistory(userId, { page, limit, status }) {
   };
 }
 
+function getCancellationError(status) {
+  const error = new Error(`An order in "${status}" status cannot be cancelled`);
+  error.statusCode = 409;
+  error.code = 'ORDER_CANNOT_BE_CANCELLED';
+  return error;
+}
+
+async function findOrderById(orderId, options = {}) {
+  let query = Order.findById(orderId);
+  if (options.session && typeof query.session === 'function') {
+    query = query.session(options.session);
+  }
+  return query;
+}
+
+async function cancelOrderInTransaction(userId, orderId, session) {
+  const order = await findOrderById(orderId, { session });
+  if (!order) {
+    throw createOrderError(404, 'ORDER_NOT_FOUND', 'Order not found');
+  }
+  if (String(order.user) !== String(userId)) {
+    throw createOrderError(403, 'ORDER_FORBIDDEN', 'You are not allowed to cancel this order');
+  }
+
+  try {
+    assertValidOrderTransition(order.status, ORDER_STATUS.CANCELLED);
+  } catch {
+    throw getCancellationError(order.status);
+  }
+
+  const cancelledOrder = await Order.findOneAndUpdate(
+    { _id: orderId, user: userId, status: order.status },
+    { $set: { status: ORDER_STATUS.CANCELLED } },
+    { new: true, runValidators: true, session },
+  );
+  if (!cancelledOrder) {
+    throw getCancellationError(order.status);
+  }
+
+  await inventoryService.restoreItems(order.items, { session });
+  return cancelledOrder;
+}
+
+async function cancelOrderWithoutTransaction(userId, orderId) {
+  const order = await findOrderById(orderId);
+  if (!order) {
+    throw createOrderError(404, 'ORDER_NOT_FOUND', 'Order not found');
+  }
+  if (String(order.user) !== String(userId)) {
+    throw createOrderError(403, 'ORDER_FORBIDDEN', 'You are not allowed to cancel this order');
+  }
+
+  try {
+    assertValidOrderTransition(order.status, ORDER_STATUS.CANCELLED);
+  } catch {
+    if (order.status === 'cancelling') {
+      throw createOrderError(
+        409,
+        'ORDER_CANCELLATION_IN_PROGRESS',
+        'Order cancellation is already in progress; inventory requires reconciliation',
+      );
+    }
+    throw getCancellationError(order.status);
+  }
+
+  const claimedOrder = await Order.findOneAndUpdate(
+    {
+      _id: orderId,
+      user: userId,
+      status: { $in: [ORDER_STATUS.PLACED, ORDER_STATUS.CONFIRMED] },
+    },
+    {
+      $set: {
+        status: 'cancelling',
+        cancellationPreviousStatus: order.status,
+      },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!claimedOrder) {
+    const currentOrder = await findOrderById(orderId);
+    if (!currentOrder) {
+      throw createOrderError(404, 'ORDER_NOT_FOUND', 'Order not found');
+    }
+    if (String(currentOrder.user) !== String(userId)) {
+      throw createOrderError(403, 'ORDER_FORBIDDEN', 'You are not allowed to cancel this order');
+    }
+    if (currentOrder.status === 'cancelling') {
+      throw createOrderError(
+        409,
+        'ORDER_CANCELLATION_IN_PROGRESS',
+        'Order cancellation is already in progress; inventory requires reconciliation',
+      );
+    }
+    throw getCancellationError(currentOrder.status);
+  }
+
+  try {
+    await inventoryService.restoreItems(claimedOrder.items);
+  } catch (error) {
+    if (error.code !== 'INVENTORY_ROLLBACK_FAILED') {
+      const restoredOrder = await Order.findOneAndUpdate(
+        { _id: orderId, user: userId, status: 'cancelling' },
+        {
+          $set: { status: order.status },
+          $unset: { cancellationPreviousStatus: 1 },
+        },
+        { new: true, runValidators: true },
+      );
+      if (!restoredOrder) {
+        throw createOrderError(
+          500,
+          'ORDER_CANCELLATION_RECOVERY_FAILED',
+          'Inventory restoration failed and order status requires reconciliation',
+        );
+      }
+    }
+    throw error;
+  }
+
+  const cancelledOrder = await Order.findOneAndUpdate(
+    { _id: orderId, user: userId, status: 'cancelling' },
+    {
+      $set: { status: ORDER_STATUS.CANCELLED },
+      $unset: { cancellationPreviousStatus: 1 },
+    },
+    { new: true, runValidators: true },
+  );
+  if (!cancelledOrder) {
+    throw createOrderError(
+      500,
+      'ORDER_CANCELLATION_RECOVERY_FAILED',
+      'Inventory was restored but order status requires reconciliation',
+    );
+  }
+  return cancelledOrder;
+}
+
+async function cancelOrder(userId, orderId) {
+  const ownerId = normalizeObjectId(userId, 'User ID');
+  const normalizedOrderId = normalizeObjectId(orderId, 'Order ID');
+  let session;
+
+  try {
+    session = await mongoose.startSession();
+  } catch (error) {
+    if (!isUnsupportedTransactionError(error)) {
+      throw error;
+    }
+    return cancelOrderWithoutTransaction(ownerId, normalizedOrderId);
+  }
+
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      result = await cancelOrderInTransaction(ownerId, normalizedOrderId, session);
+    });
+    return result;
+  } catch (error) {
+    if (!isUnsupportedTransactionError(error)) {
+      throw error;
+    }
+  } finally {
+    await session.endSession();
+  }
+
+  return cancelOrderWithoutTransaction(ownerId, normalizedOrderId);
+}
+
 module.exports = {
+  cancelOrder,
   createOrderForPayment,
   generateOrderNumber,
   getOrderHistory,

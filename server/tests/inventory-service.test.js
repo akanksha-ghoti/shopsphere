@@ -75,6 +75,57 @@ describe('Inventory service', () => {
     );
   });
 
+  it('restores product and variant quantities using atomic increments', async () => {
+    const session = {};
+    Product.findOneAndUpdate.mockResolvedValue({ _id: productId });
+
+    await inventoryService.restoreItems(
+      [
+        { product: productId, quantity: 2 },
+        { product: productId, variant: { id: variantId }, quantity: 3 },
+      ],
+      { session },
+    );
+
+    expect(Product.findOneAndUpdate).toHaveBeenNthCalledWith(
+      1,
+      { _id: productId, isActive: true },
+      { $inc: { stock: 2 } },
+      { new: true, runValidators: true, session },
+    );
+    expect(Product.findOneAndUpdate).toHaveBeenNthCalledWith(
+      2,
+      {
+        _id: productId,
+        isActive: true,
+        variants: { $elemMatch: { _id: variantId } },
+      },
+      { $inc: { 'variants.$.stock': 3 } },
+      { new: true, runValidators: true, session },
+    );
+  });
+
+  it('compensates earlier restorations when a later item cannot be restored', async () => {
+    Product.findOneAndUpdate
+      .mockResolvedValueOnce({ _id: productId })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ _id: productId });
+
+    await expect(
+      inventoryService.restoreItems([
+        { product: productId, quantity: 2 },
+        { product: '3123456789abcdef01234567', quantity: 1 },
+      ]),
+    ).rejects.toMatchObject({ code: 'INVENTORY_RESTORE_FAILED' });
+
+    expect(Product.findOneAndUpdate).toHaveBeenNthCalledWith(
+      3,
+      { _id: productId, isActive: true, stock: { $gte: 2 } },
+      { $inc: { stock: -2 } },
+      { new: true, runValidators: true },
+    );
+  });
+
   it('allows only one concurrent purchase of the last available unit', async () => {
     let remainingStock = 1;
     Product.findOneAndUpdate.mockImplementation(async (filter, update) => {
