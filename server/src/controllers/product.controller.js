@@ -5,6 +5,7 @@ const Category = require('../models/Category');
 
 const AppError = require('../utils/AppError');
 const { successResponse } = require('../utils/apiResponse');
+const imageService = require('../services/image.service');
 const { buildProductQuery, buildProductSort } = require('../utils/buildProductQuery');
 
 function forwardProductError(error, next) {
@@ -70,6 +71,26 @@ async function validateCategory(categoryId) {
   }
 }
 
+async function removeOrphanedUpload(uploadedImage) {
+  try {
+    await imageService.deleteImageByPublicId(uploadedImage.publicId);
+  } catch {
+    console.error('Failed to clean up an uploaded image after a product write failure');
+    throw new AppError('Product write failed and uploaded image cleanup requires attention', 500);
+  }
+}
+
+async function removeReplacedImages(previousImages, currentImages) {
+  const retained = new Set(currentImages || []);
+  const replaced = [...new Set(previousImages || [])].filter((url) => !retained.has(url));
+  const results = await Promise.allSettled(replaced.map((url) => imageService.deleteImage(url)));
+  const failed = results.some((result) => result.status === 'rejected');
+  if (failed) {
+    console.error('One or more replaced product images could not be deleted');
+  }
+  return failed;
+}
+
 // POST /api/products
 async function createProduct(req, res, next) {
   try {
@@ -78,13 +99,20 @@ async function createProduct(req, res, next) {
     await validateCategory(data.category);
 
     const slug = await createUniqueSlug(data.name);
-
-    const product = await Product.create({
-      ...data,
-      slug,
-      createdBy: req.user.uid,
-      updatedBy: req.user.uid,
-    });
+    const uploadedImage = req.file ? await imageService.uploadImage(req.file) : null;
+    let product;
+    try {
+      product = await Product.create({
+        ...data,
+        ...(uploadedImage ? { images: [uploadedImage.url] } : {}),
+        slug,
+        createdBy: req.user.uid,
+        updatedBy: req.user.uid,
+      });
+    } catch (error) {
+      if (uploadedImage) await removeOrphanedUpload(uploadedImage);
+      throw error;
+    }
 
     return successResponse(res, product, 'Product created successfully', 201);
   } catch (error) {
@@ -155,6 +183,9 @@ async function updateProduct(req, res, next) {
   try {
     const { id } = req.validatedData.params;
     const data = req.validatedData.body;
+    if (Object.keys(data).length === 0 && !req.file) {
+      throw new AppError('At least one field or an image is required for update', 400);
+    }
 
     const product = await Product.findOne({
       _id: id,
@@ -176,12 +207,32 @@ async function updateProduct(req, res, next) {
       data.slug = await createUniqueSlug(data.name, id);
     }
 
+    const previousImages = [...(product.images || [])];
+    const uploadedImage = req.file ? await imageService.uploadImage(req.file) : null;
     Object.assign(product, data);
+    if (uploadedImage) product.images = [uploadedImage.url];
     product.updatedBy = req.user.uid;
 
-    await product.save();
+    try {
+      await product.save();
+    } catch (error) {
+      if (uploadedImage) product.images = previousImages;
+      if (uploadedImage) await removeOrphanedUpload(uploadedImage);
+      throw error;
+    }
 
-    return successResponse(res, product, 'Product updated successfully');
+    const imageWasReplaced = uploadedImage || data.images !== undefined;
+    const cleanupFailed = imageWasReplaced
+      ? await removeReplacedImages(previousImages, product.images)
+      : false;
+
+    return successResponse(
+      res,
+      product,
+      cleanupFailed
+        ? 'Product updated successfully; old image cleanup requires attention'
+        : 'Product updated successfully',
+    );
   } catch (error) {
     forwardProductError(error, next);
   }

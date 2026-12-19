@@ -3,6 +3,7 @@ const express = require('express');
 const auth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const validate = require('../middleware/validate');
+const { uploadProductImage } = require('../middleware/upload');
 const {
   createVariantSchema,
   updateVariantSchema,
@@ -37,9 +38,23 @@ router.get('/', validate(listProductSchema), getProducts);
 router.get('/:id', validate(getProductSchema), getProductById);
 
 // Admin-only operations.
-router.post('/', auth, requireRole('admin'), validate(createProductSchema), createProduct);
+router.post(
+  '/',
+  auth,
+  requireRole('admin'),
+  uploadProductImage,
+  validate(createProductSchema),
+  createProduct,
+);
 
-router.patch('/:id', auth, requireRole('admin'), validate(updateProductSchema), updateProduct);
+router.patch(
+  '/:id',
+  auth,
+  requireRole('admin'),
+  uploadProductImage,
+  validate(updateProductSchema),
+  updateProduct,
+);
 
 router.delete('/:id', auth, requireRole('admin'), validate(getProductSchema), deleteProduct);
 
