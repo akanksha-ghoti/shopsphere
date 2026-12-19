@@ -102,6 +102,21 @@ const productSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    isDeleted: {
+      type: Boolean,
+      default: false,
+    },
+    createdBy: {
+      type: String,
+      immutable: true,
+      trim: true,
+      default: null,
+    },
+    updatedBy: {
+      type: String,
+      trim: true,
+      default: null,
+    },
     variants: {
       type: [variantSchema],
       default: [],

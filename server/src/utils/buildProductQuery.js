@@ -36,7 +36,10 @@ function buildStockFilter(inStock) {
 }
 
 function buildProductQuery({ q, search, category, minPrice, maxPrice, inStock } = {}) {
-  const filter = {};
+  const filter = {
+    isActive: { $ne: false },
+    isDeleted: { $ne: true },
+  };
   const text = q || search;
 
   if (text) {

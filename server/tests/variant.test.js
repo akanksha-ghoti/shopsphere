@@ -56,10 +56,15 @@ describe('Product variant API', () => {
     expect(response.body.data._id).toBe(variantId);
     expect(Product.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: productId, 'variants.sku': { $ne: 'SHIRT-BLU-M' } },
-      { $push: { variants: variantInput } },
+      {
+        $push: { variants: variantInput },
+        $set: { updatedBy: 'admin-user' },
+      },
       { new: true, runValidators: true },
     );
-    expect(Product.findOneAndUpdate.mock.calls[0][1].$set).toBeUndefined();
+    expect(Product.findOneAndUpdate.mock.calls[0][1].$set).toEqual({
+      updatedBy: 'admin-user',
+    });
   });
 
   it('rejects duplicate SKUs across product documents via the unique index', async () => {
@@ -108,6 +113,7 @@ describe('Product variant API', () => {
         $set: {
           'variants.$[variant].price': 120,
           'variants.$[variant].stock': 2,
+          updatedBy: 'admin-user',
         },
       },
       {
@@ -166,7 +172,10 @@ describe('Product variant API', () => {
     expect(response.body.success).toBe(true);
     expect(Product.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: productId, 'variants._id': variantId },
-      { $pull: { variants: { _id: variantId } } },
+      {
+        $pull: { variants: { _id: variantId } },
+        $set: { updatedBy: 'admin-user' },
+      },
       { new: true },
     );
   });

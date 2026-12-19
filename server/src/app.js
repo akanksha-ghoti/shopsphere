@@ -12,6 +12,7 @@ const addressRoutes = require('./routes/address.routes');
 const checkoutRoutes = require('./routes/checkout.routes');
 const paymentRoutes = require('./routes/payment.routes');
 const orderRoutes = require('./routes/order.routes');
+const adminProductRoutes = require('./routes/adminProduct.routes');
 
 const logger = require('./middleware/logger');
 const corsMiddleware = require('./config/cors');
@@ -32,6 +33,7 @@ app.use('/api/ping', pingRoutes);
 app.use('/api/validation', validationRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
+app.use('/api/admin/products', adminProductRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/addresses', addressRoutes);

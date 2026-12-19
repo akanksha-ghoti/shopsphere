@@ -65,6 +65,8 @@ describe('Product query builder', () => {
         inStock: true,
       }),
     ).toEqual({
+      isActive: { $ne: false },
+      isDeleted: { $ne: true },
       $text: { $search: 'phone' },
       category: categoryId,
       price: { $gte: 100, $lte: 500 },
@@ -82,13 +84,23 @@ describe('Product query builder', () => {
   });
 
   it('supports minimum-only and maximum-only price filters', () => {
-    expect(buildProductQuery({ minPrice: 25 }).price).toEqual({ $gte: 25 });
-    expect(buildProductQuery({ maxPrice: 75 }).price).toEqual({ $lte: 75 });
+    expect(buildProductQuery({ minPrice: 25 })).toMatchObject({
+      isActive: { $ne: false },
+      isDeleted: { $ne: true },
+      price: { $gte: 25 },
+    });
+    expect(buildProductQuery({ maxPrice: 75 })).toMatchObject({
+      isActive: { $ne: false },
+      isDeleted: { $ne: true },
+      price: { $lte: 75 },
+    });
   });
 
   it('uses product stock when variants are absent and variant stock otherwise', () => {
     const filter = buildProductQuery({ inStock: false });
 
+    expect(filter.isActive).toEqual({ $ne: false });
+    expect(filter.isDeleted).toEqual({ $ne: true });
     expect(filter.$or[0].variants.$not.$elemMatch.stock).toEqual({ $gt: 0 });
     expect(filter.$or[0]['variants.0']).toEqual({ $exists: true });
     expect(filter.$or[1].$and[0].$or).toEqual([

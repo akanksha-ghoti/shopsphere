@@ -39,7 +39,10 @@ async function createVariant(req, res, next) {
 
     const product = await Product.findOneAndUpdate(
       { _id: productId, 'variants.sku': { $ne: variantData.sku } },
-      { $push: { variants: variantData } },
+      {
+        $push: { variants: variantData },
+        $set: { updatedBy: req.user.uid },
+      },
       { new: true, runValidators: true },
     );
 
@@ -70,6 +73,7 @@ async function updateVariant(req, res, next) {
     for (const [field, value] of Object.entries(updates)) {
       updateFields[`variants.$[variant].${field}`] = value;
     }
+    updateFields.updatedBy = req.user.uid;
 
     const filter = {
       _id: productId,
@@ -127,7 +131,10 @@ async function deleteVariant(req, res, next) {
 
     const product = await Product.findOneAndUpdate(
       { _id: productId, 'variants._id': variantId },
-      { $pull: { variants: { _id: variantId } } },
+      {
+        $pull: { variants: { _id: variantId } },
+        $set: { updatedBy: req.user.uid },
+      },
       { new: true },
     );
 

@@ -11,6 +11,15 @@ const validProduct = {
 };
 
 describe('Product variant schema', () => {
+  it('defaults products to active and not deleted with optional audit identifiers', () => {
+    const product = new Product(validProduct);
+
+    expect(product.isActive).toBe(true);
+    expect(product.isDeleted).toBe(false);
+    expect(product.createdBy).toBeNull();
+    expect(product.updatedBy).toBeNull();
+  });
+
   it('keeps existing products without variants valid', async () => {
     const product = new Product(validProduct);
 

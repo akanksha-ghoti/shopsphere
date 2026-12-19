@@ -82,6 +82,8 @@ async function createProduct(req, res, next) {
     const product = await Product.create({
       ...data,
       slug,
+      createdBy: req.user.uid,
+      updatedBy: req.user.uid,
     });
 
     return successResponse(res, product, 'Product created successfully', 201);
@@ -129,7 +131,11 @@ async function getProductById(req, res, next) {
   try {
     const { id } = req.validatedData.params;
 
-    const product = await Product.findById(id).populate('category', 'name slug');
+    const product = await Product.findOne({
+      _id: id,
+      isActive: { $ne: false },
+      isDeleted: { $ne: true },
+    }).populate('category', 'name slug');
 
     if (!product) {
       return res.status(404).json({
@@ -150,7 +156,10 @@ async function updateProduct(req, res, next) {
     const { id } = req.validatedData.params;
     const data = req.validatedData.body;
 
-    const product = await Product.findById(id);
+    const product = await Product.findOne({
+      _id: id,
+      isDeleted: { $ne: true },
+    });
 
     if (!product) {
       return res.status(404).json({
@@ -168,6 +177,7 @@ async function updateProduct(req, res, next) {
     }
 
     Object.assign(product, data);
+    product.updatedBy = req.user.uid;
 
     await product.save();
 
@@ -182,7 +192,10 @@ async function deleteProduct(req, res, next) {
   try {
     const { id } = req.validatedData.params;
 
-    const product = await Product.findByIdAndDelete(id);
+    const product = await Product.findOne({
+      _id: id,
+      isDeleted: { $ne: true },
+    });
 
     if (!product) {
       return res.status(404).json({
@@ -191,7 +204,12 @@ async function deleteProduct(req, res, next) {
       });
     }
 
-    return successResponse(res, null, 'Product deleted successfully');
+    product.isActive = false;
+    product.isDeleted = true;
+    product.updatedBy = req.user.uid;
+    await product.save();
+
+    return successResponse(res, product, 'Product deleted successfully');
   } catch (error) {
     forwardProductError(error, next);
   }

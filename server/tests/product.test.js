@@ -2,9 +2,10 @@ jest.mock('../src/models/Product', () => ({
   create: jest.fn(),
   countDocuments: jest.fn(),
   find: jest.fn(),
-  findById: jest.fn(),
-  findByIdAndDelete: jest.fn(),
+  findOneAndUpdate: jest.fn(),
   findOne: jest.fn(),
+  exists: jest.fn(),
+  updateMany: jest.fn(),
 }));
 
 jest.mock('../src/models/Category', () => ({
@@ -68,7 +69,12 @@ describe('Product API', () => {
     const response = await request(app)
       .post('/api/products')
       .set('Authorization', adminAuthorization)
-      .send(productInput);
+      .send({
+        ...productInput,
+        createdBy: 'forged-creator',
+        updatedBy: 'forged-updater',
+        isDeleted: true,
+      });
 
     expect(response.status).toBe(201);
     expect(response.body.success).toBe(true);
@@ -77,6 +83,8 @@ describe('Product API', () => {
     expect(Product.create).toHaveBeenCalledWith({
       ...productInput,
       slug: 'wireless-mouse',
+      createdBy: 'admin-user',
+      updatedBy: 'admin-user',
     });
   });
 
@@ -93,6 +101,8 @@ describe('Product API', () => {
     expect(Product.create).toHaveBeenCalledWith({
       ...productInput,
       slug: 'wireless-mouse-1',
+      createdBy: 'admin-user',
+      updatedBy: 'admin-user',
     });
   });
 
@@ -123,6 +133,8 @@ describe('Product API', () => {
 
     expect(response.status).toBe(200);
     expect(Product.find).toHaveBeenCalledWith({
+      isActive: { $ne: false },
+      isDeleted: { $ne: true },
       $text: { $search: 'wireless mouse' },
     });
     expect(response.body.success).toBe(true);
@@ -146,6 +158,8 @@ describe('Product API', () => {
     expect(response.status).toBe(200);
     expect(Product.find).toHaveBeenCalledWith(
       expect.objectContaining({
+        isActive: { $ne: false },
+        isDeleted: { $ne: true },
         $text: { $search: 'phone' },
         category: categoryId,
         price: { $gte: 100, $lte: 500 },
@@ -167,9 +181,13 @@ describe('Product API', () => {
       .query({ inStock: 'false', sort: 'oldest' });
 
     expect(response.status).toBe(200);
-    expect(Product.find).toHaveBeenCalledWith({
-      $or: expect.any(Array),
-    });
+    expect(Product.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isActive: { $ne: false },
+        isDeleted: { $ne: true },
+        $or: expect.any(Array),
+      }),
+    );
     expect(queryChain.sort).toHaveBeenCalledWith({ createdAt: 1, _id: 1 });
   });
 
@@ -196,12 +214,16 @@ describe('Product API', () => {
     const response = await request(app).get('/api/products').query({ category: categoryId });
 
     expect(response.status).toBe(200);
-    expect(Product.find).toHaveBeenCalledWith({ category: categoryId });
+    expect(Product.find).toHaveBeenCalledWith({
+      isActive: { $ne: false },
+      isDeleted: { $ne: true },
+      category: categoryId,
+    });
   });
 
   it('gets one product and populates its category', async () => {
     const product = makeProduct();
-    Product.findById.mockReturnValue({
+    Product.findOne.mockReturnValue({
       populate: jest.fn().mockResolvedValue(product),
     });
 
@@ -210,27 +232,49 @@ describe('Product API', () => {
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
     expect(response.body.data._id).toBe(productId);
-    expect(Product.findById).toHaveBeenCalledWith(productId);
+    expect(Product.findOne).toHaveBeenCalledWith({
+      _id: productId,
+      isActive: { $ne: false },
+      isDeleted: { $ne: true },
+    });
+  });
+
+  it('hides inactive and soft-deleted products from public product details', async () => {
+    Product.findOne.mockReturnValue({
+      populate: jest.fn().mockResolvedValue(null),
+    });
+
+    const response = await request(app).get(`/api/products/${productId}`);
+
+    expect(response.status).toBe(404);
+    expect(response.body.message).toBe('Product not found');
+    expect(Product.findOne).toHaveBeenCalledWith({
+      _id: productId,
+      isActive: { $ne: false },
+      isDeleted: { $ne: true },
+    });
   });
 
   it('updates a product', async () => {
     const product = makeProduct();
-    Product.findById.mockResolvedValue(product);
+    Product.findOne.mockResolvedValue(product);
 
     const response = await request(app)
       .patch(`/api/products/${productId}`)
       .set('Authorization', adminAuthorization)
-      .send({ price: 699, stock: 18 });
+      .send({ price: 699, stock: 18, updatedBy: 'forged-updater' });
 
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
     expect(product.price).toBe(699);
     expect(product.stock).toBe(18);
+    expect(product.updatedBy).toBe('admin-user');
     expect(product.save).toHaveBeenCalled();
   });
 
-  it('deletes a product', async () => {
-    Product.findByIdAndDelete.mockResolvedValue(makeProduct());
+  it('soft-deletes a product without physically removing its record', async () => {
+    const product = makeProduct();
+    Product.findOne.mockResolvedValue(product);
 
     const response = await request(app)
       .delete(`/api/products/${productId}`)
@@ -238,8 +282,16 @@ describe('Product API', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
-    expect(response.body.data).toBeNull();
-    expect(Product.findByIdAndDelete).toHaveBeenCalledWith(productId);
+    expect(response.body.data.isDeleted).toBe(true);
+    expect(response.body.data.isActive).toBe(false);
+    expect(product.isDeleted).toBe(true);
+    expect(product.isActive).toBe(false);
+    expect(product.updatedBy).toBe('admin-user');
+    expect(product.save).toHaveBeenCalled();
+    expect(Product.findOne).toHaveBeenCalledWith({
+      _id: productId,
+      isDeleted: { $ne: true },
+    });
   });
 
   it('rejects a negative price', async () => {
@@ -291,7 +343,7 @@ describe('Product API', () => {
     const response = await request(app).get('/api/products/not-an-object-id');
 
     expect(response.status).toBe(400);
-    expect(Product.findById).not.toHaveBeenCalled();
+    expect(Product.findOne).not.toHaveBeenCalled();
   });
 
   it.each([
