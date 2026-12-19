@@ -15,6 +15,8 @@ export interface Product {
   images?: (string | null)[] | null;
   category?: Category | string | null;
   variants?: ProductVariant[];
+  isActive?: boolean;
+  isDeleted?: boolean;
 }
 
 export interface ProductVariant {

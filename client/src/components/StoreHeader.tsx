@@ -4,7 +4,7 @@ import { useCart } from "../context/CartContext";
 import { useWishlist } from "../context/WishlistContext";
 
 export default function StoreHeader() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const { cart } = useCart();
   const { entries } = useWishlist();
   const itemCount = cart?.itemCount ?? 0;
@@ -85,6 +85,15 @@ export default function StoreHeader() {
               <span className="hidden max-w-40 truncate text-sm text-slate-500 sm:block">
                 {user.displayName || user.email}
               </span>
+              {role === "admin" && (
+                <Link
+                  to="/admin/products"
+                  className="rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                >
+                  <span className="hidden sm:inline">Manage products</span>
+                  <span className="sm:hidden">Admin</span>
+                </Link>
+              )}
             </>
           ) : (
             <Link
