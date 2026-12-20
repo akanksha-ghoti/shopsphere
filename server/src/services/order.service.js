@@ -343,6 +343,59 @@ async function getOrderHistory(userId, { page, limit, status }) {
   };
 }
 
+function buildAdminOrderFilter({ status, startDate, endDate, orderNumber }) {
+  const filter = {};
+  if (status) filter.status = status;
+  if (orderNumber) filter.orderNumber = orderNumber;
+
+  if (startDate || endDate) {
+    filter.createdAt = {};
+    if (startDate) {
+      filter.createdAt.$gte = new Date(`${startDate}T00:00:00.000Z`);
+    }
+    if (endDate) {
+      const endExclusive = new Date(`${endDate}T00:00:00.000Z`);
+      endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+      filter.createdAt.$lt = endExclusive;
+    }
+  }
+
+  return filter;
+}
+
+async function getAdminOrderList({ page, limit, status, startDate, endDate, orderNumber }) {
+  const filter = buildAdminOrderFilter({ status, startDate, endDate, orderNumber });
+  const skip = (page - 1) * limit;
+  const [orders, total] = await Promise.all([
+    Order.find(filter)
+      .select('orderNumber user items totalAmount status createdAt')
+      .populate('user', 'name email')
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Order.countDocuments(filter),
+  ]);
+
+  return {
+    orders: orders.map((order) => ({
+      _id: order._id,
+      orderNumber: order.orderNumber,
+      customer: order.user ? { name: order.user.name, email: order.user.email } : null,
+      items: order.items,
+      totalAmount: order.totalAmount,
+      status: order.status,
+      createdAt: order.createdAt,
+    })),
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+}
+
 function getCancellationError(status) {
   const error = new Error(`An order in "${status}" status cannot be cancelled`);
   error.statusCode = 409;
@@ -516,6 +569,7 @@ module.exports = {
   cancelOrder,
   createOrderForPayment,
   generateOrderNumber,
+  getAdminOrderList,
   getOrderHistory,
   isUnsupportedTransactionError,
 };
