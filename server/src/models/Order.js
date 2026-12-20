@@ -1,5 +1,15 @@
 const mongoose = require('mongoose');
 
+const ORDER_STATUSES = [
+  'pending',
+  'placed',
+  'confirmed',
+  'shipped',
+  'delivered',
+  'cancelling',
+  'cancelled',
+];
+
 const deliveryAddressSchema = new mongoose.Schema(
   {
     addressId: {
@@ -13,6 +23,50 @@ const deliveryAddressSchema = new mongoose.Schema(
     city: { type: String, required: true, trim: true },
     state: { type: String, required: true, trim: true },
     pincode: { type: String, required: true, trim: true },
+  },
+  { _id: false },
+);
+
+const shipmentDetailsSchema = new mongoose.Schema(
+  {
+    courierName: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 120,
+    },
+    trackingNumber: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 120,
+    },
+  },
+  { _id: false },
+);
+
+const statusHistorySchema = new mongoose.Schema(
+  {
+    previousStatus: {
+      type: String,
+      enum: ORDER_STATUSES,
+      required: true,
+    },
+    newStatus: {
+      type: String,
+      enum: ORDER_STATUSES,
+      required: true,
+    },
+    changedAt: {
+      type: Date,
+      required: true,
+      default: Date.now,
+    },
+    changedBy: {
+      type: String,
+      required: true,
+      trim: true,
+    },
   },
   { _id: false },
 );
@@ -115,8 +169,16 @@ const orderSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'placed', 'confirmed', 'shipped', 'delivered', 'cancelling', 'cancelled'],
+      enum: ORDER_STATUSES,
       default: 'pending',
+    },
+    shipmentDetails: {
+      type: shipmentDetailsSchema,
+      default: null,
+    },
+    statusHistory: {
+      type: [statusHistorySchema],
+      default: [],
     },
     cancellationPreviousStatus: {
       type: String,

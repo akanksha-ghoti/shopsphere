@@ -35,4 +35,17 @@ describe('Order model', () => {
     expect(orderSchema.path('payment').options.required).toBe(true);
     expect(orderSchema.path('payment').options.immutable).toBe(true);
   });
+
+  it('stores shipment details and auditable status history', () => {
+    const orderSchema = Order.schema;
+    const statusHistorySchema = orderSchema.path('statusHistory').schema;
+    const shipmentSchema = orderSchema.path('shipmentDetails').schema;
+
+    expect(shipmentSchema.path('courierName').options.required).toBe(true);
+    expect(shipmentSchema.path('trackingNumber').options.required).toBe(true);
+    expect(statusHistorySchema.path('previousStatus').options.required).toBe(true);
+    expect(statusHistorySchema.path('newStatus').options.required).toBe(true);
+    expect(statusHistorySchema.path('changedAt').options.required).toBe(true);
+    expect(statusHistorySchema.path('changedBy').options.required).toBe(true);
+  });
 });
