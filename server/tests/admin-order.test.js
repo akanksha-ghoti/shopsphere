@@ -22,6 +22,16 @@ const order = {
   totalAmount: 2500,
   status: 'confirmed',
   createdAt: new Date('2026-12-01T10:30:00.000Z'),
+  deliveryAddress: {
+    name: 'Taylor Customer',
+    phone: '9876543210',
+    street: '1 Market Road',
+    addressLine2: null,
+    city: 'Pune',
+    state: 'Maharashtra',
+    pincode: '411001',
+  },
+  shipmentDetails: null,
   payment: 'private-payment-reference',
   checkoutSession: 'private-checkout-reference',
 };
@@ -54,7 +64,7 @@ describe('Admin order list API', () => {
     expect(Order.find).toHaveBeenCalledWith({});
     expect(Order.countDocuments).toHaveBeenCalledWith({});
     expect(query.select).toHaveBeenCalledWith(
-      'orderNumber user items totalAmount status createdAt',
+      'orderNumber user items totalAmount status createdAt deliveryAddress shipmentDetails',
     );
     expect(query.populate).toHaveBeenCalledWith('user', 'name email');
     expect(query.sort).toHaveBeenCalledWith({ createdAt: -1, _id: -1 });
@@ -75,6 +85,8 @@ describe('Admin order list API', () => {
             totalAmount: 2500,
             status: 'confirmed',
             createdAt: order.createdAt.toISOString(),
+            deliveryAddress: order.deliveryAddress,
+            shipmentDetails: null,
           },
         ],
         pagination: { total: 3, page: 2, limit: 1, totalPages: 3 },

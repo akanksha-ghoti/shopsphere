@@ -86,13 +86,28 @@ export default function StoreHeader() {
                 {user.displayName || user.email}
               </span>
               {role === "admin" && (
-                <Link
-                  to="/admin/products"
-                  className="rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50"
-                >
-                  <span className="hidden sm:inline">Manage products</span>
-                  <span className="sm:hidden">Admin</span>
-                </Link>
+                <details className="group relative">
+                  <summary className="cursor-pointer list-none rounded-lg px-3 py-2 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50">
+                    Admin
+                  </summary>
+                  <nav
+                    aria-label="Admin navigation"
+                    className="absolute right-0 z-30 mt-2 min-w-44 rounded-xl border border-slate-200 bg-white p-2 shadow-lg"
+                  >
+                    <Link
+                      to="/admin/products"
+                      className="block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
+                    >
+                      Manage products
+                    </Link>
+                    <Link
+                      to="/admin/orders"
+                      className="block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
+                    >
+                      Manage orders
+                    </Link>
+                  </nav>
+                </details>
               )}
             </>
           ) : (

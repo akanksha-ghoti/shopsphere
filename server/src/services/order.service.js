@@ -368,7 +368,7 @@ async function getAdminOrderList({ page, limit, status, startDate, endDate, orde
   const skip = (page - 1) * limit;
   const [orders, total] = await Promise.all([
     Order.find(filter)
-      .select('orderNumber user items totalAmount status createdAt')
+      .select('orderNumber user items totalAmount status createdAt deliveryAddress shipmentDetails')
       .populate('user', 'name email')
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
@@ -386,6 +386,8 @@ async function getAdminOrderList({ page, limit, status, startDate, endDate, orde
       totalAmount: order.totalAmount,
       status: order.status,
       createdAt: order.createdAt,
+      deliveryAddress: order.deliveryAddress,
+      shipmentDetails: order.shipmentDetails ?? null,
     })),
     pagination: {
       total,
